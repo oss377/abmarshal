@@ -1,0 +1,384 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Enums ──────────────────────────────────────────────
+
+enum UserRole {
+  ADMIN
+  STAFF
+  CUSTOMER
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  PAYMENT_PENDING
+  PAID
+  ACTIVE
+  COMPLETED
+  CANCELLED
+  REJECTED
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  CREDIT_CARD
+  DEBIT_CARD
+  CASH
+  BANK_TRANSFER
+}
+
+enum CarStatus {
+  AVAILABLE
+  RENTED
+  MAINTENANCE
+  ARCHIVED
+}
+
+enum FuelType {
+  PETROL
+  DIESEL
+  ELECTRIC
+  HYBRID
+}
+
+enum Transmission {
+  AUTOMATIC
+  MANUAL
+}
+
+enum DiscountType {
+  PERCENTAGE
+  FIXED
+}
+
+// ─── Models ─────────────────────────────────────────────
+
+model User {
+  id          String   @id @default(cuid())
+  email       String   @unique
+  password    String
+  name        String
+  phone       String?
+  country     String?
+  emiratesId  String?
+  role        UserRole @default(CUSTOMER)
+  isActive    Boolean  @default(true)
+  avatar      String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  bookings      Booking[]
+  reviews       Review[]
+  notifications Notification[]
+  adminNotes    AdminNote[]
+  auditLogs     AuditLog[]
+
+  @@index([email])
+  @@index([role])
+}
+
+model Category {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String?
+  image       String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  cars Car[]
+
+  @@index([slug])
+  @@index([isActive])
+}
+
+model Car {
+  id               String      @id @default(cuid())
+  brand            String
+  model            String
+  year             Int
+  slug             String      @unique
+  categoryId       String
+  description      String?
+  dailyPrice       Float
+  weeklyPrice      Float?
+  monthlyPrice     Float?
+  deposit          Float
+  extraMileageFee  Float?
+  engine           String?
+  horsepower       Int?
+  transmission     Transmission
+  fuel             FuelType
+  seats            Int
+  doors            Int
+  driveType        String?
+  mileage          Int?
+  isFeatured       Boolean     @default(false)
+  isLuxury         Boolean     @default(false)
+  status           CarStatus   @default(AVAILABLE)
+  locationId       String?
+  plateNumber      String?
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  category   Category      @relation(fields: [categoryId], references: [id])
+  images     CarImage[]
+  features   CarFeature[]
+  bookings   Booking[]
+  reviews    Review[]
+  location   Location?     @relation(fields: [locationId], references: [id])
+
+  @@index([slug])
+  @@index([categoryId])
+  @@index([status])
+  @@index([isFeatured])
+  @@index([brand])
+  @@index([locationId])
+}
+
+model CarImage {
+  id        String   @id @default(cuid())
+  carId     String
+  url       String
+  alt       String?
+  order     Int      @default(0)
+  isMain    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  car Car @relation(fields: [carId], references: [id], onDelete: Cascade)
+
+  @@index([carId])
+  @@index([isMain])
+}
+
+model CarFeature {
+  id        String   @id @default(cuid())
+  carId     String
+  name      String
+  value     String?
+  createdAt DateTime @default(now())
+
+  car Car @relation(fields: [carId], references: [id], onDelete: Cascade)
+
+  @@index([carId])
+  @@index([name])
+}
+
+model Location {
+  id           String   @id @default(cuid())
+  name         String
+  slug         String   @unique
+  address      String?
+  description  String?
+  latitude     Float?
+  longitude    Float?
+  deliveryFee  Float    @default(0)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  cars            Car[]
+  pickupBookings  Booking[] @relation("PickupLocation")
+  dropoffBookings Booking[] @relation("DropoffLocation")
+
+  @@index([slug])
+  @@index([isActive])
+}
+
+model Booking {
+  id                   String        @id @default(cuid())
+  bookingReference     String        @unique
+  userId               String
+  carId                String
+  pickupLocationId     String?
+  dropoffLocationId    String?
+  pickupDate           DateTime
+  pickupTime           String?
+  returnDate           DateTime
+  returnTime           String?
+  totalDays            Int
+  basePrice            Float
+  extrasPrice          Float         @default(0)
+  deliveryFee          Float         @default(0)
+  discount             Float         @default(0)
+  tax                  Float         @default(0)
+  deposit              Float         @default(0)
+  total                Float
+  status               BookingStatus @default(PENDING)
+  paymentStatus        PaymentStatus @default(PENDING)
+  customerName         String?
+  customerEmail        String?
+  customerPhone        String?
+  customerCountry      String?
+  additionalDriver     Boolean       @default(false)
+  childSeat            Boolean       @default(false)
+  gps                  Boolean       @default(false)
+  insuranceUpgrade     Boolean       @default(false)
+  notes                String?
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  user            User     @relation(fields: [userId], references: [id])
+  car             Car      @relation(fields: [carId], references: [id])
+  pickupLocation  Location? @relation("PickupLocation", fields: [pickupLocationId], references: [id])
+  dropoffLocation Location? @relation("DropoffLocation", fields: [dropoffLocationId], references: [id])
+  payment         Payment?
+  reviews         Review[]
+
+  @@index([userId])
+  @@index([carId])
+  @@index([bookingReference])
+  @@index([status])
+  @@index([pickupDate])
+  @@index([returnDate])
+  @@index([paymentStatus])
+  @@index([createdAt])
+}
+
+model Payment {
+  id         String        @id @default(cuid())
+  bookingId  String        @unique
+  amount     Float
+  method     PaymentMethod
+  status     PaymentStatus @default(PENDING)
+  reference  String?
+  provider   String?
+  createdAt  DateTime      @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+  @@index([status])
+}
+
+model Promotion {
+  id              String       @id @default(cuid())
+  code            String       @unique
+  description     String?
+  discountType    DiscountType
+  discountValue   Float
+  minimumDays     Int?
+  maximumDiscount Float?
+  startDate       DateTime?
+  endDate         DateTime?
+  usageLimit      Int?
+  usedCount       Int          @default(0)
+  isActive        Boolean      @default(true)
+  createdAt       DateTime     @default(now())
+
+  @@index([code])
+  @@index([isActive])
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  userId    String
+  carId     String
+  bookingId String?
+  rating    Int
+  title     String?
+  comment   String?
+  isApproved Boolean @default(false)
+  createdAt DateTime @default(now())
+
+  user    User     @relation(fields: [userId], references: [id])
+  car     Car      @relation(fields: [carId], references: [id])
+  booking Booking? @relation(fields: [bookingId], references: [id])
+
+  @@index([userId])
+  @@index([carId])
+  @@index([bookingId])
+  @@index([isApproved])
+  @@index([rating])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([isRead])
+  @@index([type])
+}
+
+model AdminNote {
+  id        String   @id @default(cuid())
+  userId    String
+  bookingId String
+  content   String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([bookingId])
+}
+
+model CompanySetting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
+
+  @@index([key])
+}
+
+model FAQ {
+  id        String   @id @default(cuid())
+  question  String
+  answer    String
+  order     Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@index([isActive])
+  @@index([order])
+}
+
+model Testimonial {
+  id        String   @id @default(cuid())
+  name      String
+  role      String?
+  content   String
+  rating    Int?
+  image     String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@index([isActive])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String
+  action    String
+  entity    String
+  entityId  String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([action])
+  @@index([entity, entityId])
+  @@index([createdAt])
+}
